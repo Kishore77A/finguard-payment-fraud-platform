@@ -8,3 +8,4 @@ node_modules/
 ml/data/*.csv
 ml/artifacts/*.joblib
 .DS_Store
+.vscode/
