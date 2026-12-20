@@ -1,16 +1,56 @@
 import os
 
-# Provide defaults so tests run even without a .env file.
+# Set before the app is imported. Real environment variables beat the .env file.
 os.environ.setdefault("DATABASE_URL", "postgresql+psycopg://finguard:finguard_dev_pw@localhost:5432/finguard")
 os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
-os.environ.setdefault("JWT_SECRET_KEY", "test-secret")
+os.environ["JWT_SECRET_KEY"] = "test-secret-key-for-pytest-only-0123456789abcdef"
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import make_url
+from sqlalchemy.orm import sessionmaker
 
+from app.core.config import get_settings
+from app.database import get_db
 from app.main import app
+from app.models import Base
+
+
+def _test_database_url() -> str:
+    url = make_url(get_settings().database_url)
+    return url.set(database=f"{url.database}_test").render_as_string(hide_password=False)
+
+
+@pytest.fixture(scope="session")
+def test_engine():
+    url = _test_database_url()
+    assert make_url(url).database.endswith("_test"), "refusing to touch a non-test database"
+    engine = create_engine(url)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield engine
+    engine.dispose()
 
 
 @pytest.fixture
-def client() -> TestClient:
-    return TestClient(app)
+def session_factory(test_engine):
+    factory = sessionmaker(bind=test_engine, autoflush=False, expire_on_commit=False)
+    yield factory
+    names = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+    with test_engine.begin() as conn:
+        conn.execute(text(f"TRUNCATE {names} RESTART IDENTITY CASCADE"))
+
+
+@pytest.fixture
+def client(session_factory):
+    def override_get_db():
+        db = session_factory()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    app.dependency_overrides[get_db] = override_get_db
+    yield TestClient(app)
+    app.dependency_overrides.clear()
