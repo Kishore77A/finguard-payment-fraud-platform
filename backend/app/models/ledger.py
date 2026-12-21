@@ -24,7 +24,7 @@ class JournalEntry(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
-    transaction_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("transactions.id"), index=True)
+    transaction_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("transactions.id"), index=True)
     status: Mapped[JournalStatus] = mapped_column(
         Enum(JournalStatus, native_enum=False, length=20), default=JournalStatus.POSTED
     )

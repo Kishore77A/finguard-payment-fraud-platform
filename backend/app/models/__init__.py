@@ -1,3 +1,4 @@
+from app.models import ledger_triggers  # noqa: F401  (registers the ledger DDL)
 from app.models.account import Account
 from app.models.base import Base
 from app.models.fraud import FraudAssessment

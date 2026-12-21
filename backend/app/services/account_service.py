@@ -96,25 +96,6 @@ class AccountService:
         self.db.commit()
         return account
 
-    def fund_dev(self, actor: User, account_id: uuid.UUID, amount_minor: int) -> Account:
-        """DEV ONLY. Edits the cached balance directly; replaced by a ledger journal on Day 4."""
-        account = self.accounts.get_for_update(account_id)
-        if account is None:
-            raise AccountNotFound()
-        if account.status != AccountStatus.ACTIVE:
-            raise AccountNotActive()
-
-        account.available_balance_minor += amount_minor
-        self._audit(
-            actor,
-            "ACCOUNT_FUNDED_DEV",
-            account,
-            amount_minor=amount_minor,
-            new_balance_minor=account.available_balance_minor,
-        )
-        self.db.commit()
-        return account
-
     def _audit(self, actor: User, action: str, account: Account, **details: object) -> None:
         self.db.add(
             AuditLog(

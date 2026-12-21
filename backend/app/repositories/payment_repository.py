@@ -34,3 +34,13 @@ class PaymentRepository:
             IdempotencyRecord.user_id == user_id, IdempotencyRecord.idempotency_key == key
         )
         return self.db.scalar(stmt)
+
+    def get_for_update(self, payment_id: uuid.UUID) -> Transaction | None:
+        """Row-lock the payment until the transaction ends (SELECT ... FOR UPDATE)."""
+        stmt = (
+            select(Transaction)
+            .where(Transaction.id == payment_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        return self.db.scalar(stmt)

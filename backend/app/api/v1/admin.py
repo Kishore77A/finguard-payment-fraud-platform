@@ -10,7 +10,10 @@ from app.models.account import Account
 from app.models.enums import UserRole
 from app.models.user import User
 from app.schemas.account import AccountResponse, FundRequest
-from app.services.account_service import AccountNotActive, AccountNotFound, AccountService
+from app.schemas.ledger import ReconciliationResponse
+from app.services.account_service import AccountNotActive, AccountNotFound
+from app.services.funding_service import FundingService, InvalidFundingTarget
+from app.services.ledger_service import LedgerService
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -28,12 +31,23 @@ def fund_account_dev(
     admin: User = Depends(require_role(UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> Account:
-    """DEV ONLY: add test money to an account. Disabled outside the development environment."""
+    """DEV ONLY: deposit test money via a real ledger journal. Disabled outside development."""
     if get_settings().environment != "development":
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Not found")
     try:
-        return AccountService(db).fund_dev(admin, account_id, body.amount_minor)
+        return FundingService(db).fund(admin, account_id, body.amount_minor)
     except AccountNotFound:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Account not found")
     except AccountNotActive:
         raise HTTPException(status.HTTP_409_CONFLICT, "Account is not active")
+    except InvalidFundingTarget:
+        raise HTTPException(422, "This account cannot be funded")
+
+
+@router.get("/reconciliation", response_model=ReconciliationResponse)
+def reconciliation(
+    admin: User = Depends(require_role(UserRole.ADMIN)), db: Session = Depends(get_db)
+) -> ReconciliationResponse:
+    """Compare every account's cached balance with its ledger balance. Empty mismatches = healthy."""
+    mismatches = LedgerService(db).reconcile()
+    return ReconciliationResponse(consistent=not mismatches, mismatches=mismatches)
