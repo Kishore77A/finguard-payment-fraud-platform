@@ -44,7 +44,7 @@ def create_payment(
         result = service.create_payment(current_user, body, idempotency_key)
     except IdempotencyKeyReused:
         raise HTTPException(
-            status.HTTP_422_UNPROCESSABLE_ENTITY,
+            422,
             "Idempotency-Key was already used with a different request",
         )
     except PaymentInProgress:
@@ -56,9 +56,9 @@ def create_payment(
     except AccountNotUsable as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, f"The {exc.which} account is not active")
     except InvalidDestination:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Destination account type is not allowed")
+        raise HTTPException(422, "Destination account type is not allowed")
     except CurrencyMismatch:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Account currency does not match the payment")
+        raise HTTPException(422, "Account currency does not match the payment")
 
     headers = {"Idempotent-Replayed": "true"} if result.replayed else None
     return JSONResponse(status_code=result.status_code, content=result.body, headers=headers)
