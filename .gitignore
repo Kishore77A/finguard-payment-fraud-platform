@@ -9,3 +9,4 @@ ml/data/*.csv
 ml/artifacts/*.joblib
 .DS_Store
 .vscode/
+ml/artifacts/models/
