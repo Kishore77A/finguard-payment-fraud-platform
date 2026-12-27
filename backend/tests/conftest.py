@@ -58,3 +58,16 @@ def client(session_factory):
     use_payment_fraud(ApproveAllModel(), PERMISSIVE_POLICY)
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def fast_password_hashing():
+    """Tests only: use a cheap Argon2 setting so setup is fast. Production keeps the defaults."""
+    from argon2 import PasswordHasher
+
+    from app.core import security
+
+    original = security._hasher
+    security._hasher = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
+    yield
+    security._hasher = original
