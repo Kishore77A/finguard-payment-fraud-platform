@@ -14,7 +14,7 @@ class FraudAssessment(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     transaction_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("transactions.id"), index=True)
-    risk_score: Mapped[float] = mapped_column(Float)
+    risk_score: Mapped[float | None] = mapped_column(Float, nullable=True)
     risk_level: Mapped[RiskLevel] = mapped_column(Enum(RiskLevel, native_enum=False, length=20))
     decision: Mapped[FraudDecision] = mapped_column(Enum(FraudDecision, native_enum=False, length=20))
     model_version: Mapped[str | None] = mapped_column(String(50))
