@@ -1,14 +1,13 @@
-"""Compare rules-only with the hybrid engine (rules + model) on the SYNTHETIC test split.
+"""Compare rules-only, model-only and the hybrid engine on the SYNTHETIC test split.
 
 Rule constants were fixed before this comparison and were not tuned on the test split.
 Run from the project root: python -m ml.evaluation.compare_rules
 """
+import json
 from collections import Counter
 
 import joblib
 import numpy as np
-
-import json
 
 from app.fraud.engine import combine, decision_from_rules
 from app.fraud.features import FEATURE_NAMES
@@ -40,6 +39,7 @@ def main() -> None:
 
     rules_flag = np.zeros(len(test), dtype=bool)
     hybrid_flag = np.zeros(len(test), dtype=bool)
+    model_flag = scores >= review
     rules_counts, hybrid_counts = Counter(), Counter()
     for i, row in enumerate(features.to_dict("records")):
         hits = evaluate_rules(row, int(amounts[i]), DEFAULT_POLICY)
@@ -50,14 +50,19 @@ def main() -> None:
         rules_counts[rules_decision.value] += 1
         hybrid_counts[hybrid_decision.value] += 1
 
-    results = {"Rules only": summarise(rules_flag, y, test), "Hybrid (rules + model)": summarise(hybrid_flag, y, test)}
+    results = {
+        "Rules only": summarise(rules_flag, y, test),
+        "Model only (review threshold)": summarise(model_flag, y, test),
+        "Hybrid (rules + model)": summarise(hybrid_flag, y, test),
+    }
     scenarios = [s for s in results["Rules only"]["incidents"] if s != "all"]
 
     lines = [
-        "# Rules only vs hybrid engine (SYNTHETIC DATA)",
+        "# Rules only vs model only vs hybrid engine (SYNTHETIC DATA)",
         "",
         "Evaluated on the chronological test split of the simulated dataset. A transaction counts as flagged when the",
-        "decision is REVIEW or DECLINE. Rule constants were fixed before this comparison and not tuned on the test split.",
+        "decision is REVIEW or DECLINE (for the model alone: score at or above the review threshold).",
+        "Rule constants were fixed before this comparison and not tuned on the test split.",
         "These numbers describe the simulator, not real fraud.",
         "",
         "| Engine | Precision | Recall | Legit flagged per 10,000 | TP | FP | FN | TN |",
@@ -69,8 +74,19 @@ def main() -> None:
             f"| {name} | {p['precision']:.3f} | {p['recall']:.3f} | {10_000 * p['fpr']:.1f} | "
             f"{p['tp']} | {p['fp']} | {p['fn']} | {p['tn']:,} |"
         )
-    lines += ["", "## Fraud incidents with at least one event flagged", "", "| Engine | All | " + " | ".join(scenarios) + " |"]
-    lines.append("|---|---|" + "---|" * len(scenarios))
+    model_point = results["Model only (review threshold)"]["point"]
+    hybrid_point = results["Hybrid (rules + model)"]["point"]
+    lines += [
+        "",
+        "Effect of adding the rules to the model (hybrid minus model only): "
+        f"TP {hybrid_point['tp'] - model_point['tp']:+d}, FP {hybrid_point['fp'] - model_point['fp']:+d}, "
+        f"FN {hybrid_point['fn'] - model_point['fn']:+d}.",
+        "",
+        "## Fraud incidents with at least one event flagged",
+        "",
+        "| Engine | All | " + " | ".join(scenarios) + " |",
+        "|---|---|" + "---|" * len(scenarios),
+    ]
     for name, res in results.items():
         inc = res["incidents"]
         cells = [f"{100 * inc['all']['detected']:.0f}% of {inc['all']['incidents']}"]
