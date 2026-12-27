@@ -88,7 +88,7 @@ def test_record_persists_an_assessment(client, session_factory):
         FraudService(db, StubModel(0.1)).record(payment_id, assessment)
         db.commit()
     with session_factory() as db:
-        row = db.scalars(select(FraudAssessment)).one()
+        row = db.scalars(select(FraudAssessment).where(FraudAssessment.model_version == "stub-1")).one()
     assert row.transaction_id == payment_id
     assert row.risk_score == 0.1
     assert row.decision == FraudDecision.APPROVE
@@ -105,7 +105,7 @@ def test_an_assessment_without_a_score_can_be_stored(client, session_factory):
         FraudService(db, None).record(payment_id, assessment)
         db.commit()
     with session_factory() as db:
-        row = db.scalars(select(FraudAssessment)).one()
+        row = db.scalars(select(FraudAssessment).where(FraudAssessment.risk_score.is_(None))).one()
     assert row.risk_score is None
     assert row.decision == FraudDecision.REVIEW
     assert any(reason["code"] == "MODEL_UNAVAILABLE" for reason in row.reasons)

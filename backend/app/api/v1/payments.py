@@ -6,11 +6,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.api.fraud_deps import get_payment_fraud_service
 from app.database import get_db
 from app.models.enums import PaymentStatus
 from app.models.transaction import Transaction
 from app.models.user import User
 from app.schemas.payment import PaymentCreate, PaymentResponse
+from app.services.fraud_service import FraudService
 from app.services.gateway import PaymentGateway, get_gateway
 from app.services.payment_service import (
     AccountNotUsable,
@@ -28,9 +30,11 @@ router = APIRouter(prefix="/payments", tags=["payments"])
 
 
 def get_payment_service(
-    db: Session = Depends(get_db), gateway: PaymentGateway = Depends(get_gateway)
+    db: Session = Depends(get_db),
+    gateway: PaymentGateway = Depends(get_gateway),
+    fraud: FraudService = Depends(get_payment_fraud_service),
 ) -> PaymentService:
-    return PaymentService(db, gateway)
+    return PaymentService(db, gateway, fraud)
 
 
 @router.post("", response_model=PaymentResponse, status_code=status.HTTP_201_CREATED)
@@ -44,8 +48,7 @@ def create_payment(
         result = service.create_payment(current_user, body, idempotency_key)
     except IdempotencyKeyReused:
         raise HTTPException(
-            422,
-            "Idempotency-Key was already used with a different request",
+            422, "Idempotency-Key was already used with a different request"
         )
     except PaymentInProgress:
         raise HTTPException(status.HTTP_409_CONFLICT, "A request with this Idempotency-Key is in progress")

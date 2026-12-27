@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.database import get_db
 from app.main import app
 from app.models import Base
+from tests.fraud_stubs import PERMISSIVE_POLICY, ApproveAllModel, use_payment_fraud
 
 
 def _test_database_url() -> str:
@@ -52,5 +53,8 @@ def client(session_factory):
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    # Payment-engine tests run with a fraud check that approves everything. Tests about
+    # fraud screening replace it with use_payment_fraud(...).
+    use_payment_fraud(ApproveAllModel(), PERMISSIVE_POLICY)
     yield TestClient(app)
     app.dependency_overrides.clear()
